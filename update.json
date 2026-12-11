@@ -1,0 +1,21 @@
+{
+  "name": "tigr-checksums",
+  "description": "Calculate CRC-32 and Adler-32 checksums.",
+  "latest": "v0.1.5",
+  "versions": {
+    "v0.1.5": {
+      "url": "https://github.com/conkiubebong/tigr-checksums/releases/download/v0.1.5/tigr-checksums-v0.1.5.zip",
+      "sha256": "21244339eb58f7ad5fb1cd1d0fd8113e5d01dc70e4bd04793d9f08a470fb831b",
+      "date": "2026-12-11",
+      "dependencies": {}
+    }
+  },
+  "imports": [
+    "adler32",
+    "crc32"
+  ],
+  "verified_targets": [
+    "windows-x64",
+    "linux-x64"
+  ]
+}
