@@ -1,0 +1,69 @@
+"""Verify incremental and combined checksums against independent zlib vectors."""
+
+import fs
+import sys
+from adler32 import adler32, adler32_combine, adler32_update
+from crc32 import crc32, crc32_combine, crc32_combine_gen, crc32_combine_op, crc32_update
+
+
+def _compare_buffer(fields: list[str]) -> int:
+    length: int = int(fields[1])
+    data: list[int] = []
+    for index in range(length):
+        data.append((31 * index + 17 * length) % 256)
+    split: int = length // 3
+    left: list[int] = data[:split]
+    right: list[int] = data[split:]
+    assert crc32(left) == int(fields[2]) and crc32(right) == int(fields[3])
+    assert crc32(data) == int(fields[4])
+    assert adler32(left) == int(fields[5]) and adler32(right) == int(fields[6])
+    assert adler32(data) == int(fields[7])
+    assert crc32_update(crc32(left), right) == int(fields[4])
+    assert adler32_update(adler32(left), right) == int(fields[7])
+    return len(right)
+
+
+def _compare_corpus(path: str) -> None:
+    rows: list[str] = fs.read_text(path).replace("\r\n", "\n").split("\n")
+    buffers: int = 0
+    lengths: int = 0
+    for row in rows:
+        if row == "":
+            continue
+        fields: list[str] = row.split("|")
+        assert len(fields) == 9
+        length: int = int(fields[1])
+        if fields[0] == "buffer":
+            length = _compare_buffer(fields)
+            buffers += 1
+        else:
+            assert fields[0] == "length"
+            lengths += 1
+        left_crc: int = int(fields[2])
+        right_crc: int = int(fields[3])
+        combined_crc: int = int(fields[4])
+        operator: int = crc32_combine_gen(length)
+        assert operator == int(fields[8])
+        assert crc32_combine_op(left_crc, right_crc, operator) == combined_crc
+        assert crc32_combine(left_crc, right_crc, length) == combined_crc
+        assert adler32_combine(int(fields[5]), int(fields[6]), length) == int(fields[7])
+    assert buffers == 38 and lengths == 8
+    print("PASS 38 buffer vectors and 8 synthetic-length vectors against zlib")
+
+
+def _errors() -> None:
+    try:
+        crc32_combine(0, 0, -1)
+        assert False
+    except ValueError:
+        pass
+    try:
+        adler32_combine(1, 1, -1)
+        assert False
+    except ValueError:
+        pass
+    print("PASS negative lengths rejected")
+
+
+_compare_corpus(sys.argv[len(sys.argv) - 1])
+_errors()

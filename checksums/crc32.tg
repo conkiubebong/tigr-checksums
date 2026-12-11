@@ -1,56 +1,8 @@
-# tigr-checksums / crc32.tg
-#
-# Canonical CRC-32 (ISO 3309 / IEEE 802.3, the "zip/PNG/gzip" variant):
-# polynomial 0xEDB88320 (reflected form of 0x04C11DB7), initial value
-# 0xFFFFFFFF, final XOR 0xFFFFFFFF, input and output reflected (which is
-# exactly what the reflected-polynomial bitwise loop below gives for free).
-#
-# WHY THIS FILE EXISTS: during the 2026-12-02 cross-repo duplication audit
-# (the same audit that produced tigr-bytesutil - see that repo's README
-# "Why this exists" section for the methodology this repeats), CRC32 was
-# found independently implemented in at least two places:
-#   - `tigr-image/png_decoder.tg` (`crc32_update` + `crc32_range`)
-#   - `tigr-zip/zip_reader.tg` (`crc32_update` + `compute_crc32`)
-#
-# These two were compared byte-for-byte/op-for-op before assuming they were
-# the same algorithm (the exact trap tigr-bytesutil's README warns about
-# with binformat's vs minidb's hex codecs - "looks the same but isn't", e.g.
-# a different polynomial, table vs bit-by-bit, or a different init/final-XOR):
-#
-#   tigr-image/png_decoder.tg `crc32_update`:
-#       crc = crc ^ byte; 8x: if crc&1: crc = (crc>>1) ^ 0xEDB88320 else crc>>1
-#       `crc32_range`: init 0xFFFFFFFF, loop over a sub-range by index,
-#       final `(crc ^ 0xFFFFFFFF) & 0xFFFFFFFF`.
-#
-#   tigr-zip/zip_reader.tg `crc32_update`:
-#       IDENTICAL body, statement-for-statement (confirmed by direct text
-#       comparison - png_decoder.tg's own header comment even says it was
-#       "ported from tigr-zip/zip_reader.tg's bitwise implementation", so
-#       this is a documented, deliberate copy, not a coincidence).
-#       `compute_crc32`: same init/final-XOR, loop over the whole list with
-#       `for b in data` instead of an indexed sub-range.
-#
-# Conclusion: genuinely the SAME algorithm (poly, init, final XOR, bit
-# order all match) - not a near-duplicate trap. Both existing versions are
-# bitwise (no lookup table; tigr-zip's own comment notes this is
-# deliberate, to avoid KNOWN_COMPILER_GAPS.md gap #6-shaped issues with a
-# variable shift count - that specific gap is RESOLVED now, see gap #6's
-# row, so a variable-shift table-index version is no longer at risk, but a
-# precomputed TABLE is used here anyway for interpreted-mode speed, since
-# tigr-image's own README documents the interpreter as slow and a
-# 256-entry lookup table turns 8 shift/branch iterations per byte into one
-# array index.
-#
-# Signature: `crc32(data: list[int]) -> int`, taking the WHOLE buffer (the
-# sub-range form `crc32_range` used in png_decoder.tg is not reproduced
-# here - callers needing a sub-range can slice before calling, per this
-# repo's "one canonical algorithm, callers handle their own framing"
-# convention, same as tigr-bytesutil's `byteints.tg` helpers).
-#
-# Verified against known test vectors (see smoke_test.tg and this
-# directory's README "Verification" section): CRC32 of
-# "The quick brown fox jumps over the lazy dog" == 0x414FA339; CRC32 of
-# the empty input == 0.
+"""Reflected IEEE CRC-32 used by ZIP, PNG, and gzip.
+
+The polynomial is 0xEDB88320 in reflected form. The one-shot and
+incremental APIs share the same lookup table.
+"""
 
 def _crc32_build_table() -> list[int]:
     table: list[int] = []
@@ -71,8 +23,58 @@ def _crc32_build_table() -> list[int]:
 CRC32_TABLE: list[int] = _crc32_build_table()
 
 def crc32(data: list[int]) -> int:
-    crc: int = 0xFFFFFFFF
+    """Return the IEEE CRC-32 of a byte list. Empty input returns zero."""
+    return crc32_update(0, data)
+
+
+def crc32_update(previous: int, data: list[int]) -> int:
+    """Extend an unsigned CRC-32 using additional bytes in the range 0..255."""
+    crc: int = (previous ^ 0xFFFFFFFF) & 0xFFFFFFFF
     for b in data:
         idx: int = (crc ^ b) & 0xFF
         crc = CRC32_TABLE[idx] ^ (crc >> 8)
     return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF
+
+
+def _crc32_product(left: int, right: int) -> int:
+    # A reflected polynomial uses bit 31 as the constant coefficient.
+    value: int = right & 0xFFFFFFFF
+    product: int = 0
+    for bit in range(31, -1, -1):
+        if ((left >> bit) & 1) != 0:
+            product ^= value
+        if (value & 1) != 0:
+            value = (value >> 1) ^ 0xEDB88320
+        else:
+            value >>= 1
+    return product
+
+
+def crc32_combine_gen(right_length: int) -> int:
+    """Return the reusable CRC-32 operator for a nonnegative byte length.
+
+    Raise ValueError for a negative length. The operator has no file or
+    buffer dependencies and can be reused for equal right-hand lengths.
+    """
+    if right_length < 0:
+        raise ValueError("CRC-32 right-hand length must be nonnegative")
+    power: int = 0x00800000  # x^8 in reflected representation
+    operator: int = 0x80000000  # multiplicative identity
+    remaining: int = right_length
+    while remaining > 0:
+        if (remaining & 1) != 0:
+            operator = _crc32_product(operator, power)
+        remaining >>= 1
+        if remaining > 0:
+            power = _crc32_product(power, power)
+    return operator
+
+
+def crc32_combine_op(left: int, right: int, operator: int) -> int:
+    """Combine two unsigned CRC-32 values with the operator for the right length."""
+    return _crc32_product(operator, left) ^ (right & 0xFFFFFFFF)
+
+
+def crc32_combine(left: int, right: int, right_length: int) -> int:
+    """Return the CRC-32 of the concatenation from both CRCs and the right byte count."""
+    return crc32_combine_op(left, right, crc32_combine_gen(right_length))

@@ -42,3 +42,4 @@ if ok:
     print("tigr-checksums: all smoke tests passed")
 else:
     print("tigr-checksums: SOME SMOKE TESTS FAILED")
+assert ok
