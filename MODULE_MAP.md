@@ -2,7 +2,7 @@
 
 ## Capabilities
 
-Install `tigr-checksums` with `daomai install tigr-checksums`. Public imports `crc32` and `adler32` resolve through `checksums/exports/`. The module has no runtime distribution dependencies. See the [README consumer examples](README.md#import).
+Install `tigr-checksums` with `daomai install tigr-checksums`. Public imports `crc32` and `adler32` resolve through the root files `adler32.tg` and `crc32.tg`. The module has no runtime distribution dependencies. See the [README consumer examples](README.md#import).
 
 | Capability | API | Implementation owner |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Install `tigr-checksums` with `daomai install tigr-checksums`. Public imports `c
 | Combine CRC-32 values and reuse length operators | `crc32_combine`, `crc32_combine_gen`, `crc32_combine_op` | `checksums/crc32.tg` |
 | Adler-32 one-shot, incremental, and combine | `adler32`, `adler32_update`, `adler32_combine` | `checksums/adler32.tg` |
 
-Both aliases are verified on Windows x64 and glibc Linux x64. The generated signatures below predate the incremental and combine APIs.
+Both imports are verified on Windows x64 and Linux x64.
 
 - Distribution/import identifiers: `adler32, crc32`
 
@@ -18,15 +18,15 @@ Both aliases are verified on Windows x64 and glibc Linux x64. The generated sign
 
 - `checksums/adler32.tg`
 - `checksums/crc32.tg`
-- `checksums/exports/adler32.tg`
-- `checksums/exports/crc32.tg`
+- `adler32.tg`
+- `crc32.tg`
 
 ## Public API
 
-- `checksums/adler32.tg` — `adler32(data: list[int])`
-- `checksums/crc32.tg` — `crc32(data: list[int])`
+- `adler32`: `adler32(data)`, `adler32_update(previous, data)`, `adler32_combine(left, right, right_length)`, `ADLER_MOD`, `ADLER_BLOCK`.
+- `crc32`: `crc32(data)`, `crc32_update(previous, data)`, `crc32_combine(left, right, right_length)`, `crc32_combine_gen(right_length)`, `crc32_combine_op(left, right, operator)`, `CRC32_TABLE`.
 
 ## Dependencies
 
-- `checksums/exports/adler32.tg` → `checksums.adler32`
-- `checksums/exports/crc32.tg` → `checksums.crc32`
+- `adler32.tg` → `checksums.adler32`
+- `crc32.tg` → `checksums.crc32`

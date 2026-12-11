@@ -8,7 +8,7 @@ Calculate CRC-32 and Adler-32 checksums.
 - Extend a checksum with another byte block using `crc32_update` or `adler32_update`.
 - Combine independently computed checksums in order with the byte length of the right-hand block. Cache a CRC-32 operator when combining blocks of the same right-hand length.
 
-Distribution `tigr-checksums` exposes `crc32` and `adler32`. It has no runtime module dependencies. The interpreter and native builds are tested on Windows x64 and glibc Linux x64. Update and combine APIs are available in this checkout as a source preview.
+Distribution `tigr-checksums` exposes `crc32` and `adler32`. It has no runtime module dependencies. The interpreter and native builds are tested on Windows x64 and Linux x64 (native, WSL Debian). The incremental and combine APIs ship in v0.2.0.
 
 ## Install
 
@@ -36,7 +36,7 @@ print("checksums match")
 
 The distribution exposes the `adler32` and `crc32` imports and has no runtime module dependencies.
 
-The source tree keeps public entry files in `checksums/exports/`. The release ZIP exposes the names listed above directly.
+The public entry files `adler32.tg` and `crc32.tg` sit at the repository root and re-export `checksums/adler32.tg` and `checksums/crc32.tg`; v0.1.x kept them in `checksums/exports/`.
 
 ## Checksums from blocks
 
@@ -55,26 +55,33 @@ assert adler32_update(adler32_update(1, left), right) == 0x091E01DE
 assert adler32_combine(adler32(left), adler32(right), len(right)) == 0x091E01DE
 ```
 
+## Performance
+
+Native release build (DaoMai 0.2.4, Windows x64), 1 MiB buffers, `benchmarks/bench_checksums.tg`:
+
+| Function | MB/s |
+| --- | --- |
+| `adler32` before (a modulo per byte) | 90 |
+| `adler32` now (modulo once per 1 MiB block) | about 1240 |
+| `crc32` (one table lookup per byte) | about 315 |
+
+`adler32_update` adds bytes into two 64-bit sums and reduces them modulo 65521 once per `ADLER_BLOCK` (1 MiB) instead of once per byte. The sums cannot overflow in that span (about 2**48 at most), so the result is the same as the per-byte version; zlib needs a 5552-byte block only because it uses 32-bit sums.
+
 ## Test
 
-Run the release-profile test from this checkout.
+From a clean checkout, with `daomai` on the path:
 
 ```sh
-daomai build tests/smoke_test.tg --path . --path checksums/exports --release -o module-test
-./module-test
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/run_tests.ps1
 ```
 
-On Windows use `module-test.exe` for the output and executable.
+- `tests/test_checksums.tg`: 698 checks. Published check values (`123456789`, the fox sentence, `Wikipedia`), 323 differential vectors made by Go `hash/crc32` and `hash/adler32` (lengths 0 to 300, the block edges 1023/1024/1025, 5551/5552/5553, 65535/65536/65537, 1048575/1048576/1048577, up to 5 000 000 bytes of `0xff` to stress the deferred modulo; generator `tests/generators/go/checksumgen`), incremental updates at awkward split points, byte-by-byte updates, `crc32_combine` and `adler32_combine`, and the cached CRC operator.
+- `tests/smoke_test.tg` and `tests/chunks.tg` are the older checks; `chunks.tg` compares against a corpus written by `tests/zlib_reference.py` (needs Python 3 with zlib).
+- Run natively on Windows x64 and on Linux x64 (`--target linux-x64`, WSL Debian).
 
-Generate differential fixture data using Python 3 and a system zlib with the 64-bit combine APIs. Then run the same file on both hosts.
+## Breaking changes and migration (v0.2.0)
 
-```sh
-python3 tests/zlib_reference.py REFERENCE.txt
-daomai run --strict --path . --path checksums/exports tests/chunks.tg -- REFERENCE.txt
-daomai build tests/chunks.tg --path . --path checksums/exports --release -o chunks-test
-./chunks-test REFERENCE.txt
-```
-
+None. Every name keeps its behavior; `ADLER_BLOCK` is new. The two entry files moved from `checksums/exports/` to the repository root, which does not change the import names `crc32` and `adler32`.
 ## Metadata and license
 
 [update.json](update.json) records the release ZIP, SHA-256, public imports and dependencies.

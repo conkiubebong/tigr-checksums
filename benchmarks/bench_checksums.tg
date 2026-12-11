@@ -1,0 +1,31 @@
+# Throughput of crc32 and adler32. Build with --release and run:
+#   daomai build benchmarks/bench_checksums.tg --path . --release -o bench_checksums.exe
+import time
+from crc32 import crc32
+from adler32 import adler32
+
+def main() -> None:
+    n = 1024 * 1024
+    data: list[int] = []
+    i = 0
+    while i < n:
+        data.append((i * 7 + 3) & 255)
+        i = i + 1
+    mb = 32
+    t0: float = time.monotonic()
+    k = 0
+    acc = 0
+    while k < mb:
+        acc = acc ^ adler32(data)
+        k = k + 1
+    t1: float = time.monotonic()
+    print("adler32: " + str(mb / (t1 - t0)) + " MB/s " + str(acc))
+    k = 0
+    acc = 0
+    while k < mb:
+        acc = acc ^ crc32(data)
+        k = k + 1
+    t2: float = time.monotonic()
+    print("crc32: " + str(mb / (t2 - t1)) + " MB/s " + str(acc))
+
+main()

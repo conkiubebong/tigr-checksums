@@ -1,0 +1,93 @@
+# Known answers, Go differential vectors (hash/crc32, hash/adler32), block
+# boundaries of the Adler-32 loop, incremental updates and combines.
+# Run from the repository root:
+#   daomai build tests/test_checksums.tg --path . -o t.exe && ./t.exe
+# (daomai run works too, but the multi-megabyte vectors take minutes interpreted).
+import fs
+import sys
+from adler32 import adler32, adler32_update, adler32_combine
+from crc32 import crc32, crc32_update, crc32_combine, crc32_combine_gen, crc32_combine_op
+
+class Checker:
+    passed: int
+    failed: int
+    def __init__(self) -> None:
+        self.passed = 0
+        self.failed = 0
+    def check(self, name: str, ok: bool) -> None:
+        if ok:
+            self.passed = self.passed + 1
+        else:
+            self.failed = self.failed + 1
+            print("FAIL " + name)
+
+def ascii_bytes(s: str) -> list[int]:
+    out: list[int] = []
+    for ch in s:
+        out.append(ord(ch))
+    return out
+
+def make(kind: str, n: int) -> list[int]:
+    data: list[int] = []
+    i = 0
+    while i < n:
+        if kind == "ff":
+            data.append(255)
+        else:
+            data.append((31 * i + 17 * n) % 256)
+        i = i + 1
+    return data
+
+c = Checker()
+
+# Published check values.
+digits = ascii_bytes("123456789")
+c.check("crc32 check value", crc32(digits) == 0xCBF43926)
+c.check("adler32 digits", adler32(digits) == 0x091E01DE)
+c.check("crc32 fox", crc32(ascii_bytes("The quick brown fox jumps over the lazy dog")) == 0x414FA339)
+c.check("adler32 wikipedia", adler32(ascii_bytes("Wikipedia")) == 0x11E60398)
+c.check("empty", crc32([]) == 0 and adler32([]) == 1)
+
+# Go differential vectors.
+n = 0
+for line in fs.read_text("tests/vectors/checksums.txt").split("\n"):
+    t = line.replace("\r", "")
+    if len(t) == 0:
+        continue
+    f = t.split("\t")
+    length = int(f[1])
+    data = make(f[0], length)
+    c.check("crc32 " + f[0] + " " + f[1], crc32(data) == int(f[2]))
+    c.check("adler32 " + f[0] + " " + f[1], adler32(data) == int(f[3]))
+    n = n + 1
+print("go vectors: " + str(n))
+
+# Incremental updates at awkward split points, combines, cached operator.
+data2 = make("seq", 70000)
+whole_crc = crc32(data2)
+whole_adler = adler32(data2)
+for split in [0, 1, 5551, 5552, 5553, 65535, 65536, 69999, 70000]:
+    left = data2[0:split]
+    right = data2[split:70000]
+    c.check("crc update " + str(split), crc32_update(crc32(left), right) == whole_crc)
+    c.check("adler update " + str(split), adler32_update(adler32(left), right) == whole_adler)
+    c.check("crc combine " + str(split), crc32_combine(crc32(left), crc32(right), len(right)) == whole_crc)
+    c.check("adler combine " + str(split), adler32_combine(adler32(left), adler32(right), len(right)) == whole_adler)
+    op = crc32_combine_gen(len(right))
+    c.check("crc combine op " + str(split), crc32_combine_op(crc32(left), crc32(right), op) == whole_crc)
+
+# Update in 1-byte steps equals one shot.
+small = make("seq", 100)
+acc_c = 0
+acc_a = 1
+for b in small:
+    acc_c = crc32_update(acc_c, [b])
+    acc_a = adler32_update(acc_a, [b])
+c.check("byte steps crc", acc_c == crc32(small))
+c.check("byte steps adler", acc_a == adler32(small))
+
+print("passed " + str(c.passed) + " failed " + str(c.failed))
+if c.failed > 0:
+    print("RESULT: FAIL")
+    sys.exit(1)
+print("RESULT: OK")
