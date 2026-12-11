@@ -17,8 +17,7 @@
     }
   },
   "imports": [
-    "adler32",
-    "crc32"
+    "checksums"
   ],
   "verified_targets": [
     "windows-x64",
