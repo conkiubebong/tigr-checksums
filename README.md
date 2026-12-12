@@ -5,6 +5,7 @@ Calculate CRC-32 and Adler-32 checksums.
 ## Capabilities
 
 - Compute IEEE CRC-32 for ZIP, PNG, or gzip-style data and Adler-32 for zlib-style data.
+- Compute Adler-32 directly on a packed bytearray with `adler32_bytes` in the source checkout.
 - Extend a checksum with another byte block using `crc32_update` or `adler32_update`.
 - Combine independently computed checksums in order with the byte length of the right-hand block. Cache a CRC-32 operator when combining blocks of the same right-hand length.
 

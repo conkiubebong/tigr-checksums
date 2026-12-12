@@ -5,7 +5,7 @@
 # (daomai run works too, but the multi-megabyte vectors take minutes interpreted).
 import fs
 import sys
-from adler32 import adler32, adler32_update, adler32_combine
+from adler32 import adler32, adler32_bytes, adler32_update, adler32_combine
 from crc32 import crc32, crc32_update, crc32_combine, crc32_combine_gen, crc32_combine_op
 
 class Checker:
@@ -59,6 +59,10 @@ for line in fs.read_text("tests/vectors/checksums.txt").split("\n"):
     data = make(f[0], length)
     c.check("crc32 " + f[0] + " " + f[1], crc32(data) == int(f[2]))
     c.check("adler32 " + f[0] + " " + f[1], adler32(data) == int(f[3]))
+    packed: bytearray = bytearray(length)
+    for i in range(length):
+        packed[i] = u8(data[i])
+    c.check("packed adler32 " + f[0] + " " + f[1], adler32_bytes(packed) == int(f[3]))
     n = n + 1
 print("go vectors: " + str(n))
 
